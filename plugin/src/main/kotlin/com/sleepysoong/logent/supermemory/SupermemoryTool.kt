@@ -8,6 +8,8 @@ import com.sleepysoong.logent.plugin.ToolResult
 import com.sleepysoong.logent.plugin.array
 import com.sleepysoong.logent.plugin.integer
 import com.sleepysoong.logent.plugin.text
+import java.util.Locale
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,40 +25,48 @@ internal class SupermemoryTool {
     @Volatile
     internal var host: PluginHost? = null
 
-    private val client = SupermemoryClient(
-        apiKey = { host?.setting(SupermemoryPlugin.KEY_API_KEY).orEmpty() },
-        namespace = { host?.setting(SupermemoryPlugin.KEY_NAMESPACE).orEmpty() },
-        transport = { request ->
-            host?.http(request)
-                ?: Result.failure(IllegalStateException("플러그인 준비가 끝나지 않았어요."))
-        },
-    )
+    private val client: SupermemoryClient by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        SupermemoryClient(
+            apiKey = { host?.setting(SupermemoryPlugin.KEY_API_KEY).orEmpty() },
+            namespace = { host?.setting(SupermemoryPlugin.KEY_NAMESPACE).orEmpty() },
+            transport = { request ->
+                host?.http(request)
+                    ?: Result.failure(IllegalStateException("플러그인 준비가 끝나지 않았어요."))
+            },
+        )
+    }
 
     fun definition(): PluginTool = PluginTool(
         spec = SupermemorySpec.memory,
-        access = setOf(ToolAccess.WRITE),
+        access = WRITE_ACCESS,
         childVisible = false,
     ) { arguments, context -> execute(arguments, context) }
 
     @Suppress("UNUSED_PARAMETER")
     internal suspend fun execute(arguments: JsonObject, context: PluginContext): ToolResult =
-        when (val action = arguments.text("action")?.trim()?.lowercase()) {
+        when (val action = arguments.text("action")?.trim()?.lowercase(Locale.ROOT)) {
             "save" -> client.save(content = arguments.text("content").orEmpty())
             "recall" -> client.recall(
                 query = arguments.text("query").orEmpty(),
                 limit = arguments.integer("limit") ?: SupermemorySpec.DEFAULT_RECALL_LIMIT,
             )
             "context" -> client.context()
-            "forget" -> client.forget(ids = arguments.array("ids")?.mapNotNull(::idOf).orEmpty())
-            null, "" -> SupermemoryReply(
-                "action이 필요해요. save·recall·context·forget 중 하나를 정해 주세요.",
-                isError = true,
-            )
+            "forget" -> client.forget(ids = extractIds(arguments.array("ids")))
+            null, "" -> MISSING_ACTION_REPLY
             else -> SupermemoryReply(
                 "지원하지 않는 action '$action'이에요. save·recall·context·forget 중 하나를 써 주세요.",
                 isError = true,
             )
         }.toToolResult()
+
+    private fun extractIds(array: JsonArray?): List<String> {
+        if (array == null || array.isEmpty()) return emptyList()
+        return buildList(array.size) {
+            for (element in array) {
+                idOf(element)?.let(::add)
+            }
+        }
+    }
 
     private fun idOf(element: JsonElement): String? =
         (element as? JsonPrimitive)
@@ -66,4 +76,12 @@ internal class SupermemoryTool {
             ?.takeIf { it.isNotEmpty() }
 
     private fun SupermemoryReply.toToolResult(): ToolResult = ToolResult(text = text, isError = isError)
+
+    private companion object {
+        val WRITE_ACCESS = setOf(ToolAccess.WRITE)
+        val MISSING_ACTION_REPLY = SupermemoryReply(
+            "action이 필요해요. save·recall·context·forget 중 하나를 정해 주세요.",
+            isError = true,
+        )
+    }
 }

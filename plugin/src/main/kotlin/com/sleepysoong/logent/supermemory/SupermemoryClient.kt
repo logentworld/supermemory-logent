@@ -43,11 +43,12 @@ internal class SupermemoryClient(
 ) {
     /** 최근 성공한 프로필 경로(0=GET v5, 1=POST v5, 2=POST v4)를 기억해 불필요한 404 왕복을 줄여요. */
     @Volatile
-    private var preferredProfileMode: Int = 0
+    private var preferredProfileMode: Int = 1
 
     suspend fun save(content: String, documentId: String? = null): SupermemoryReply {
-        val key = apiKey().trim()
-        if (key.isEmpty()) return MISSING_KEY_REPLY
+        val rawKey = apiKey()
+        val key = rawKey.trim()
+        apiKeyProblem(rawKey, key)?.let { return it }
         val ns = namespace().trim().ifBlank { DEFAULT_NAMESPACE }
         namespaceProblem(ns)?.let { return SupermemoryReply(it, isError = true) }
 
@@ -92,8 +93,8 @@ internal class SupermemoryClient(
         return SupermemoryReply(
             buildString {
                 append("Supermemory에 기억을 저장했어요. (네임스페이스: ").append(ns)
-                if (!savedId.isNullOrBlank()) append(" · id=").append(savedId)
-                if (!status.isNullOrBlank()) append(" · 상태=").append(status)
+                if (!savedId.isNullOrBlank()) append(" · id=").append(savedId.safeBoundary())
+                if (!status.isNullOrBlank()) append(" · 상태=").append(status.safeBoundary())
                 append(")\n")
                 append("dreaming=instant라 처리되면 바로 검색돼요. 잠시 뒤 recall로 확인해 보세요.")
             },
@@ -101,8 +102,9 @@ internal class SupermemoryClient(
     }
 
     suspend fun recall(query: String, limit: Int = DEFAULT_RECALL_LIMIT): SupermemoryReply {
-        val key = apiKey().trim()
-        if (key.isEmpty()) return MISSING_KEY_REPLY
+        val rawKey = apiKey()
+        val key = rawKey.trim()
+        apiKeyProblem(rawKey, key)?.let { return it }
         val ns = namespace().trim().ifBlank { DEFAULT_NAMESPACE }
         namespaceProblem(ns)?.let { return SupermemoryReply(it, isError = true) }
 
@@ -141,12 +143,13 @@ internal class SupermemoryClient(
     /**
      * 프로필을 읽어요.
      *
-     * v5 문서는 POST /ns/{ns}/profile을 안내하지만, 먼저 GET으로 시도해 보고 실패하면
-     * POST /ns/{ns}/profile, 그다음 v4 예비 경로인 POST /v4/profile을 써요.
+     * v5 공식 경로인 POST /ns/{ns}/profile을 먼저 시도하고, 실패하면 v4 예비 경로인
+     * POST /v4/profile과 GET /ns/{ns}/profile 순서로 시도해요.
      */
     suspend fun context(): SupermemoryReply {
-        val key = apiKey().trim()
-        if (key.isEmpty()) return MISSING_KEY_REPLY
+        val rawKey = apiKey()
+        val key = rawKey.trim()
+        apiKeyProblem(rawKey, key)?.let { return it }
         val ns = namespace().trim().ifBlank { DEFAULT_NAMESPACE }
         namespaceProblem(ns)?.let { return SupermemoryReply(it, isError = true) }
 
@@ -188,8 +191,9 @@ internal class SupermemoryClient(
 
     /** id 배열로만 정확히 삭제해요. 의미 기반 일괄 삭제는 이 도구가 지원하지 않아요. */
     suspend fun forget(ids: List<String>): SupermemoryReply {
-        val key = apiKey().trim()
-        if (key.isEmpty()) return MISSING_KEY_REPLY
+        val rawKey = apiKey()
+        val key = rawKey.trim()
+        apiKeyProblem(rawKey, key)?.let { return it }
         val ns = namespace().trim().ifBlank { DEFAULT_NAMESPACE }
         namespaceProblem(ns)?.let { return SupermemoryReply(it, isError = true) }
 
@@ -258,7 +262,7 @@ internal class SupermemoryClient(
 
             builder.append(shown).append(". [").append(if (memory != null) "기억" else "문서 조각")
             if (similarity != null) builder.append(" · 유사도 ").append(formatSimilarity(similarity))
-            if (!id.isNullOrBlank()) builder.append(" · id=").append(id)
+            if (!id.isNullOrBlank()) builder.append(" · id=").append(id.safeBoundary())
             if (title != null) builder.append(" · ").append(oneLine(title, MAX_TITLE_CHARS).safeBoundary())
             builder.append("]\n   ")
             val trimmed = raw.trim()
@@ -293,7 +297,7 @@ internal class SupermemoryClient(
         if (sections.isEmpty()) {
             return SupermemoryReply(
                 "Supermemory 프로필이 아직 비어 있어요. (네임스페이스: $ns)\n" +
-                    "memory 도구의 save로 기억을 먼저 쌓아 주세요.",
+                    "supermemory 도구의 save로 기억을 먼저 쌓아 주세요.",
             )
         }
         sections.append('\n')
@@ -349,7 +353,7 @@ internal class SupermemoryClient(
             text?.trim()?.takeIf { it.isNotEmpty() }?.let { value ->
                 val id = item.text("id")?.takeIf { it.isNotBlank() && !it.startsWith("aggregated_") }
                 val safe = value.safeBoundary()
-                if (id == null) safe else "$safe (id=$id)"
+                if (id == null) safe else "$safe (id=${id.safeBoundary()})"
             }
         }
         else -> null
@@ -368,9 +372,10 @@ internal class SupermemoryClient(
                 val id = item.text("id") ?: continue
                 forgottenTotal += 1
                 if (forgottenPreview.size < MAX_LIST_LINES) {
+                    val safeId = id.safeBoundary()
                     val memory = item.text("memory")?.takeIf { it.isNotBlank() }
                     forgottenPreview.add(
-                        if (memory == null) id else "$id: ${oneLine(memory, 160).safeBoundary()}",
+                        if (memory == null) safeId else "$safeId: ${oneLine(memory, 160).safeBoundary()}",
                     )
                 }
             }
@@ -385,7 +390,7 @@ internal class SupermemoryClient(
                 failedTotal += 1
                 if (failedPreview.size < MAX_LIST_LINES) {
                     val reason = item.text("error") ?: item.text("message") ?: "이유를 받지 못했어요."
-                    failedPreview.add("$id: ${oneLine(reason, 160).safeBoundary()}")
+                    failedPreview.add("${id.safeBoundary()}: ${oneLine(reason, 160).safeBoundary()}")
                 }
             }
         }
@@ -531,11 +536,30 @@ internal class SupermemoryClient(
         return if (parts.isEmpty()) trimmed else parts.joinToString("\n")
     }
 
-    private fun String.safeBoundary(): String {
-        if (indexOf('<') < 0) return this
-        return replace("<untrusted_web>", "&lt;untrusted_web&gt;", ignoreCase = true)
-            .replace("</untrusted_web>", "&lt;/untrusted_web&gt;", ignoreCase = true)
+    private fun apiKeyProblem(raw: String, trimmed: String): SupermemoryReply? = when {
+        trimmed.isEmpty() -> MISSING_KEY_REPLY
+        '\r' in raw || '\n' in raw -> INVALID_KEY_REPLY
+        else -> null
     }
+
+    private fun String.safeBoundary(): String {
+        if ('<' !in this || !mayContainBoundaryTag(this)) return this
+        val whole = BOUNDARY_TAG.replace(this) { match -> neutralizeTag(match.value) }
+        if ('<' !in whole) return whole
+        return BOUNDARY_TAG_START.replace(whole) { match -> "&lt;" + match.value.substring(1) }
+    }
+
+    private fun mayContainBoundaryTag(text: String): Boolean =
+        text.indexOf("untrusted_", ignoreCase = true) >= 0 ||
+            text.indexOf("session_state", ignoreCase = true) >= 0 ||
+            text.indexOf("available_skills", ignoreCase = true) >= 0 ||
+            text.indexOf("persistent_memory", ignoreCase = true) >= 0 ||
+            text.indexOf("self_harness", ignoreCase = true) >= 0
+
+    private fun neutralizeTag(tag: String): String = tag
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
 
     private fun redact(value: String, key: String): String =
         if (key.isEmpty()) value else value.replace(key, "***")
@@ -675,6 +699,14 @@ internal class SupermemoryClient(
                 "저장한 뒤 다시 시도해 주세요.",
             isError = true,
         )
+        private val INVALID_KEY_REPLY = SupermemoryReply(
+            "Supermemory API 키 형식이 올바르지 않아요. 줄바꿈 없이 한 줄로 입력한 뒤 다시 시도해 주세요.",
+            isError = true,
+        )
+        private const val BOUNDARY_NAMES =
+            "untrusted_tool|untrusted_web|untrusted_skill|session_state|available_skills|persistent_memory|self_harness"
+        private val BOUNDARY_TAG = Regex("<\\s*/?\\s*(?:$BOUNDARY_NAMES)\\b[^<>]{0,4000}>", RegexOption.IGNORE_CASE)
+        private val BOUNDARY_TAG_START = Regex("<\\s*/?\\s*(?:$BOUNDARY_NAMES)\\b", RegexOption.IGNORE_CASE)
 
         private const val BASE_URL = "https://api.supermemory.ai"
         private const val USER_AGENT = "Logent-Android"

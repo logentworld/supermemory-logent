@@ -7,17 +7,17 @@ import com.sleepysoong.logent.plugin.stringProperty
 import com.sleepysoong.logent.plugin.toolSpec
 
 /**
- * `memory` 도구의 모델 계약이에요.
+ * `supermemory` 도구의 모델 계약이에요.
  *
- * 이름·설명·required·속성 설명과 범위는 코어 `SupermemoryPlugin`이 선언하던 값과
- * 글자 단위로 같아요. 호스트는 이 스키마를 그대로 모델에 전달해요.
+ * 코어 내장 `memory` 도구와 이름이 겹치지 않도록 `supermemory` 이름을 쓰며,
+ * 호스트는 이 스키마를 그대로 모델에 전달해요.
  */
 internal object SupermemorySpec {
-    const val TOOL_NAME = "memory"
+    const val TOOL_NAME = "supermemory"
     const val DEFAULT_RECALL_LIMIT = 8
     const val MAX_RECALL_LIMIT = 100
 
-    val memory: ToolSpec by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    val supermemory: ToolSpec by lazy(LazyThreadSafetyMode.PUBLICATION) {
         toolSpec(
             name = TOOL_NAME,
             description = "Supermemory에 오래 남길 기억을 저장하고 다시 불러와요. " +

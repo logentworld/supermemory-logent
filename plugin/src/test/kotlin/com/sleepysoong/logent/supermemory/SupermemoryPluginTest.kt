@@ -40,16 +40,19 @@ class SupermemoryPluginTest {
 
         val prompt = requireNotNull(plugin.promptSection())
         assertTrue(prompt.contains("## 장기 기억(Supermemory)"))
-        assertTrue(prompt.contains("memory: Supermemory에 사용자·프로젝트 기억을 저장하거나 recall·context로 불러온다."))
+        assertTrue(prompt.contains("supermemory: Supermemory에 사용자·프로젝트 기억을 save·recall·context·forget으로 관리한다."))
+        assertTrue(prompt.contains("supermemory save"))
+        assertTrue(prompt.contains("supermemory context/recall"))
+        assertTrue(prompt.contains("supermemory forget"))
     }
 
     @Test
-    fun `memory 스키마는 코어의 이름·required·속성 한도를 유지해요`() {
+    fun `supermemory 스키마는 이름·required·속성 한도를 유지해요`() {
         val tool = SupermemoryPlugin().tools().single()
         val function = tool.spec.function
 
-        assertEquals("memory", function.name)
-        assertEquals("memory", tool.name)
+        assertEquals("supermemory", function.name)
+        assertEquals("supermemory", tool.name)
         assertEquals(setOf(ToolAccess.WRITE), tool.access)
         assertFalse(tool.childVisible)
         assertEquals("""["action"]""", function.parameters["required"].toString())
@@ -180,6 +183,20 @@ class SupermemoryPluginTest {
             """{"ids":["m1"]}""",
             host.requests.last().body,
         )
+    }
+
+    @Test
+    fun `ensureReady 전 호출은 API 키 오류가 아니라 준비되지 않았음을 알려요`() = runBlocking {
+        val tool = SupermemoryPlugin().tools().single()
+
+        val result = tool.execute(
+            buildJsonObject { put("action", "context") },
+            PluginContext("session", "/tmp"),
+        )
+
+        assertTrue(result.isError)
+        assertTrue(result.text.contains("준비되지 않았어요"))
+        assertFalse(result.text.contains("API 키"))
     }
 
     private companion object {

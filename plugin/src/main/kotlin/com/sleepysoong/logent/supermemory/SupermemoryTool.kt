@@ -15,7 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * `memory` 도구예요.
+ * `supermemory` 도구예요.
  *
  * 호스트가 [PluginHost.ensureReady][com.sleepysoong.logent.plugin.LogentPlugin.ensureReady]로
  * 넘겨 준 호스트를 붙잡아 두고, 실행할 때마다 설정에서 키·네임스페이스를 다시 읽어요.
@@ -37,14 +37,15 @@ internal class SupermemoryTool {
     }
 
     fun definition(): PluginTool = PluginTool(
-        spec = SupermemorySpec.memory,
+        spec = SupermemorySpec.supermemory,
         access = WRITE_ACCESS,
         childVisible = false,
     ) { arguments, context -> execute(arguments, context) }
 
     @Suppress("UNUSED_PARAMETER")
-    internal suspend fun execute(arguments: JsonObject, context: PluginContext): ToolResult =
-        when (val action = arguments.text("action")?.trim()?.lowercase(Locale.ROOT)) {
+    internal suspend fun execute(arguments: JsonObject, context: PluginContext): ToolResult {
+        if (host == null) return NOT_READY_RESULT
+        return when (val action = arguments.text("action")?.trim()?.lowercase(Locale.ROOT)) {
             "save" -> client.save(content = arguments.text("content").orEmpty())
             "recall" -> client.recall(
                 query = arguments.text("query").orEmpty(),
@@ -58,6 +59,7 @@ internal class SupermemoryTool {
                 isError = true,
             )
         }.toToolResult()
+    }
 
     private fun extractIds(array: JsonArray?): List<String> {
         if (array == null || array.isEmpty()) return emptyList()
@@ -79,6 +81,10 @@ internal class SupermemoryTool {
 
     private companion object {
         val WRITE_ACCESS = setOf(ToolAccess.WRITE)
+        val NOT_READY_RESULT = ToolResult(
+            "Supermemory 플러그인이 아직 준비되지 않았어요. 잠시 후 다시 시도해 주세요.",
+            isError = true,
+        )
         val MISSING_ACTION_REPLY = SupermemoryReply(
             "action이 필요해요. save·recall·context·forget 중 하나를 정해 주세요.",
             isError = true,

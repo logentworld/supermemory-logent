@@ -1,7 +1,7 @@
 # supermemory-logent
 
 [supermemoryai/supermemory](https://github.com/supermemoryai/supermemory)를 실제로 포크해
-Logent의 `memory` 장기 기억 도구를 `.lpg` 플러그인으로 묶은 저장소예요. 원본 저장소의
+Logent의 `supermemory` 장기 기억 도구를 `.lpg` 플러그인으로 묶은 저장소예요. 원본 저장소의
 앱·패키지·이력은 그대로 두고, Logent에 필요한 Kotlin 플러그인만 `logent` 브랜치에 얹어요.
 
 - 원본: `supermemoryai/supermemory` main `16ed414e0e0c61c946b7687ec813b2064fe75dd4`
@@ -9,7 +9,7 @@ Logent의 `memory` 장기 기억 도구를 `.lpg` 플러그인으로 묶은 저�
 - 포크: `logentworld/supermemory-logent` (부모: `supermemoryai/supermemory`)
 - 원본 README 원문: [`README.upstream.md`](README.upstream.md)
 - Logent 변경 내역: [`NOTICE`](NOTICE)
-- 플러그인 id: `com.sleepysoong.logent.supermemory`, 도구 이름: `memory`
+- 플러그인 id: `com.sleepysoong.logent.supermemory`, 도구 이름: `supermemory`
 
 `logent-plugin.json`을 `scripts/plugin-pack.py build --definition logent-plugin.json`의
 공통 정의로 사용해요. 플러그인 key는 `sleepysoong:supermemory`, `dependencies`는 `[]`예요.
@@ -27,7 +27,7 @@ HTTPS·공용 주소·리다이렉트·시간·응답 크기를 검사해요.
 |---|---|---|
 | `save` | `POST /ns/{ns}/document` | `content`를 `dreaming=instant`로 저장해요. |
 | `recall` | `POST /ns/{ns}/search` | `searchMode=hybrid`로 관련 기억·문서 조각을 찾아요. |
-| `context` | `GET/POST /ns/{ns}/profile`, 예비 `POST /v4/profile` | 네임스페이스 프로필을 정리해요. |
+| `context` | `POST /ns/{ns}/profile`, 예비 `POST /v4/profile`·`GET /ns/{ns}/profile` | 네임스페이스 프로필을 정리해요. |
 | `forget` | `DELETE /ns/{ns}/memories` | `ids`에 적은 기억만 정확히 삭제해요. |
 
 `forget`은 의미 기반 일괄 삭제를 지원하지 않아요. 먼저 `recall`로 id를 확인해 주세요.
@@ -50,14 +50,14 @@ apps/, packages/, skills/   upstream 원본 (수정하지 않아요)
 plugin/                     Logent Kotlin 플러그인 (:plugin)
   src/main/kotlin/com/sleepysoong/logent/supermemory/
     SupermemoryPlugin.kt    LogentPlugin 구현, 설정·프롬프트
-    SupermemoryTool.kt      memory action 디스패치
+    SupermemoryTool.kt      supermemory action 디스패치
     SupermemorySpec.kt      모델 도구 스키마
     SupermemoryClient.kt    v5 REST 요청·응답 정규화
   src/test/kotlin/com/sleepysoong/logent/supermemory/
 scripts/                    Gradle 래퍼 실행, 테스트, .lpg 패키징
 ```
 
-`plugin/`은 코어 앱을 import하지 않고 `com.sleepysoong.logent:logent-plugin-api:4.0.0` 계약만 구현해요.
+`plugin/`은 코어 앱을 import하지 않고 `com.sleepysoong.logent:logent-plugin-api:5.0.1` 계약만 구현해요.
 API artifact와 소스 커밋은 [`plugin-api.lock`](plugin-api.lock)에 함께 고정해요.
 upstream의 설치 스크립트와 Claude 마켓플레이스 파일은 `.lpg`에 넣지 않아요.
 
